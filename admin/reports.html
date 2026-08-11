@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports — EV Fleet Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <nav class="rail">
+    <a class="rail-logo" href="../index.html" style="text-decoration:none;">EV</a>
+    <a class="rail-item" href="dashboard.html" title="Dashboard">⌂</a>
+    <a class="rail-item" href="fleet.html" title="Fleet & Drivers">🚐</a>
+    <a class="rail-item active" href="reports.html" title="Reports">▤</a>
+    <a class="rail-item" href="../driver/index.html" title="Driver Portal">👤</a>
+  </nav>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="eyebrow">Module 14</div>
+        <h1>Reports & Export</h1>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-head"><h3>Fleet Report</h3></div>
+        <p style="color:var(--text-dim);font-size:13px;">Vehicle roster with status, battery, health, and odometer.</p>
+        <button class="btn btn-primary btn-sm" id="fleetReportBtn">Generate & export CSV</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Charging Report</h3></div>
+        <p style="color:var(--text-dim);font-size:13px;">Station occupancy, pricing, and wait times.</p>
+        <button class="btn btn-primary btn-sm" id="chargingReportBtn">Generate & export CSV</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Trip Report</h3></div>
+        <p style="color:var(--text-dim);font-size:13px;">Trip history including distance and ETA.</p>
+        <button class="btn btn-primary btn-sm" id="tripReportBtn">Generate & export CSV</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-head">
+        <h3 id="previewTitle">Preview</h3>
+        <span class="pill" id="previewCount">0 rows</span>
+      </div>
+      <table id="previewTable"><thead></thead><tbody></tbody></table>
+    </div>
+  </main>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+function preview(title, rows){
+  document.getElementById('previewTitle').textContent = title;
+  document.getElementById('previewCount').textContent = `${rows.length} rows`;
+  const cols = Object.keys(rows[0] || {});
+  document.querySelector('#previewTable thead').innerHTML = `<tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>`;
+  document.querySelector('#previewTable tbody').innerHTML = rows.map(r=>
+    `<tr>${cols.map(c=>`<td>${r[c]}</td>`).join('')}</tr>`
+  ).join('');
+}
+
+document.getElementById('fleetReportBtn').addEventListener('click', async ()=>{
+  const rows = await FleetAPI.list();
+  preview('Fleet Report', rows);
+  AnalyticsAPI.exportReport('fleet', rows);
+  showToast('fleet-report.csv downloaded');
+});
+
+document.getElementById('chargingReportBtn').addEventListener('click', async ()=>{
+  const rows = await ChargingAPI.stations();
+  preview('Charging Report', rows);
+  AnalyticsAPI.exportReport('charging', rows);
+  showToast('charging-report.csv downloaded');
+});
+
+document.getElementById('tripReportBtn').addEventListener('click', async ()=>{
+  const rows = await TripAPI.list();
+  preview('Trip Report', rows);
+  AnalyticsAPI.exportReport('trip', rows);
+  showToast('trip-report.csv downloaded');
+});
+</script>
+</body>
+</html>

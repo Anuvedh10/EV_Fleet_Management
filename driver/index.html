@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Driver Portal — EV Fleet</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+<div class="mobile-frame">
+
+  <!-- ===== LOGIN VIEW ===== -->
+  <div id="loginView" class="mobile-content" style="display:flex;flex-direction:column;justify-content:center;min-height:100vh;padding-bottom:0;">
+    <div style="text-align:center;margin-bottom:28px;">
+      <a href="../index.html" class="rail-logo" style="margin:0 auto 14px;text-decoration:none;">EV</a>
+      <h1 style="font-size:22px;">Driver Sign In</h1>
+      <p style="color:var(--text-faint);font-size:13px;margin-top:6px;">Module 1 — role-based authentication</p>
+    </div>
+    <form id="loginForm">
+      <div class="field"><label>Driver ID or phone</label><input id="loginId" required placeholder="e.g. DRV-204 or 98xxxxxxx"></div>
+      <div class="field"><label>Password</label><input id="loginPass" type="password" required placeholder="••••••••"></div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;" type="submit">Sign in</button>
+    </form>
+    <p style="text-align:center;color:var(--text-faint);font-size:12px;margin-top:16px;">Forgot password? Contact your fleet admin.</p>
+  </div>
+
+  <!-- ===== HOME VIEW ===== -->
+  <div id="homeView" style="display:none;">
+    <div class="mobile-topbar">
+      <div>
+        <div style="font-size:12px;color:var(--text-faint);">Good shift,</div>
+        <h2 id="driverName" style="font-size:19px;">Driver</h2>
+      </div>
+      <button class="btn btn-sm" id="logoutBtn">Sign out</button>
+    </div>
+
+    <div class="mobile-content">
+      <div class="card" style="display:flex;align-items:center;gap:18px;margin-bottom:14px;">
+        <div id="homeRing"></div>
+        <div>
+          <div style="font-size:13px;color:var(--text-dim);">Vehicle <span class="mono" id="homeVehicleId">—</span></div>
+          <div style="font-size:12px;color:var(--text-faint);margin-top:4px;" id="homeRange">Estimated range: — km</div>
+          <div style="margin-top:8px;"><span class="badge idle" id="homeStatusBadge">idle</span></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head"><h3 style="font-size:14px;">Suggested charging stops</h3></div>
+        <div id="chargeSuggestions"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head"><h3 style="font-size:14px;">Notifications</h3></div>
+        <div id="driverAlerts"></div>
+      </div>
+
+      <button class="sos-btn" id="sosBtn">🚨 SOS — Emergency</button>
+    </div>
+  </div>
+
+  <div class="tabbar" id="tabbar" style="display:none;">
+    <button class="active" data-tab="home"><span class="icon">⌂</span>Home</button>
+    <button data-tab="trip" onclick="location.href='trip.html'"><span class="icon">🧭</span>Trip</button>
+    <button data-tab="charge"><span class="icon">⚡</span>Charging</button>
+    <button data-tab="profile"><span class="icon">👤</span>Profile</button>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/charts.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const id = document.getElementById('loginId').value.trim();
+  // Module 1: in production this posts to /auth/login and stores the returned JWT
+  await new Promise(r=>setTimeout(r, 300));
+  document.getElementById('loginView').style.display = 'none';
+  document.getElementById('homeView').style.display = 'block';
+  document.getElementById('tabbar').style.display = 'flex';
+  document.getElementById('driverName').textContent = id || 'Driver';
+  await loadHome();
+  showToast('Signed in successfully');
+});
+
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('tabbar').style.display = 'none';
+  document.getElementById('loginView').style.display = 'flex';
+  document.getElementById('loginForm').reset();
+});
+
+async function loadHome(){
+  const vehicles = await FleetAPI.list();
+  // demo: assign the signed-in driver the first on-trip/idle vehicle
+  const vehicle = vehicles.find(v=>v.status!=='maintenance') || vehicles[0];
+
+  document.getElementById('homeVehicleId').textContent = vehicle.id;
+  document.getElementById('homeStatusBadge').textContent = vehicle.status.replace('-',' ');
+  document.getElementById('homeStatusBadge').className = `badge ${vehicle.status}`;
+  document.getElementById('homeRange').textContent = `Estimated range: ${AiAPI.predictRange(vehicle)} km`;
+  renderChargeRing(document.getElementById('homeRing'), vehicle.battery, 78);
+
+  const ranked = await ChargingAPI.recommend(vehicle);
+  document.getElementById('chargeSuggestions').innerHTML = ranked.slice(0,3).map(s=>`
+    <div class="station-item">
+      <div>
+        <div class="name">${s.name}</div>
+        <div class="meta">${s.type} · ~${s.wait} min wait · ₹${s.price}/kWh</div>
+      </div>
+      <button class="btn btn-primary btn-sm reserveBtn" data-station="${s.id}">Reserve</button>
+    </div>
+  `).join('');
+  document.querySelectorAll('.reserveBtn').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const res = await ChargingAPI.reserve(btn.dataset.station, vehicle.id);
+      showToast(`Slot reserved — confirmation ${res.confirmation}`);
+    });
+  });
+
+  const alerts = await AnalyticsAPI.alerts();
+  document.getElementById('driverAlerts').innerHTML = alerts.slice(0,3).map(a=>`
+    <div class="station-item"><div class="name" style="font-size:12.5px;">${a.text}</div></div>
+  `).join('');
+}
+
+document.getElementById('sosBtn').addEventListener('click', ()=>{
+  // Module 16/23: emergency communication channel
+  showToast('SOS sent to fleet control — help is on the way');
+});
+</script>
+</body>
+</html>

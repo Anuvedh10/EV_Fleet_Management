@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fleet & Drivers — EV Fleet Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <nav class="rail">
+    <a class="rail-logo" href="../index.html" style="text-decoration:none;">EV</a>
+    <a class="rail-item" href="dashboard.html" title="Dashboard">⌂</a>
+    <a class="rail-item active" href="fleet.html" title="Fleet & Drivers">🚐</a>
+    <a class="rail-item" href="reports.html" title="Reports">▤</a>
+    <a class="rail-item" href="../driver/index.html" title="Driver Portal">👤</a>
+  </nav>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="eyebrow">Module 2 & 3</div>
+        <h1>Fleet & Driver Management</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-primary" id="addVehicleBtn">+ Add Vehicle</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Registered Vehicles</h3>
+        <input id="searchInput" placeholder="Search by ID, model, or driver…" style="background:var(--bg-alt);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:8px 12px;font-size:13px;min-width:220px;">
+      </div>
+      <table>
+        <thead>
+          <tr><th>Vehicle</th><th>Model</th><th>Driver</th><th>Status</th><th>Battery</th><th>Health</th><th>Odometer</th><th></th></tr>
+        </thead>
+        <tbody id="fleetTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-head"><h3>Charging Recommendation Engine — Module 6</h3></div>
+      <p style="color:var(--text-dim);font-size:13.5px;margin-top:0;">Pick a vehicle below threshold to see ranked charging stations by wait time, price, and occupancy.</p>
+      <div class="field" style="max-width:280px;">
+        <label>Vehicle</label>
+        <select id="recoVehicleSelect"></select>
+      </div>
+      <button class="btn btn-primary btn-sm" id="recommendBtn">Get recommendations</button>
+      <div id="recoResults" style="margin-top:14px;"></div>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="vehicleOverlay">
+  <div class="modal">
+    <h3>Add Vehicle</h3>
+    <form id="vehicleForm">
+      <div class="field"><label>Vehicle ID</label><input required id="f_id" placeholder="EV-120"></div>
+      <div class="field"><label>Model</label><input required id="f_model" placeholder="Tata Ace EV"></div>
+      <div class="field"><label>Assign Driver (optional)</label><input id="f_driver" placeholder="Driver name"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px;">
+        <button type="button" class="btn" id="cancelVehicleBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save vehicle</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+let allVehicles = [];
+
+function statusBadge(status){
+  const map = { 'on-trip':'on-trip', charging:'charging', idle:'idle', maintenance:'maintenance' };
+  return `<span class="badge ${map[status]}">${status.replace('-',' ')}</span>`;
+}
+
+function renderTable(vehicles){
+  document.getElementById('fleetTableBody').innerHTML = vehicles.map(v=>`
+    <tr>
+      <td class="mono">${v.id}</td>
+      <td>${v.model}</td>
+      <td>
+        <input class="driverInput" data-id="${v.id}" value="${v.driver}"
+          style="background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--text);padding:5px 8px;font-size:12.5px;width:120px;">
+      </td>
+      <td>${statusBadge(v.status)}</td>
+      <td class="mono">${Math.round(v.battery)}%</td>
+      <td class="mono">${v.health}%</td>
+      <td class="mono">${v.odo.toLocaleString()} km</td>
+      <td><button class="btn btn-danger btn-sm removeBtn" data-id="${v.id}">Remove</button></td>
+    </tr>
+  `).join('');
+
+  document.querySelectorAll('.removeBtn').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      await FleetAPI.remove(btn.dataset.id);
+      showToast(`${btn.dataset.id} removed from fleet`);
+      await refresh();
+    });
+  });
+
+  document.querySelectorAll('.driverInput').forEach(inp=>{
+    inp.addEventListener('change', async ()=>{
+      await FleetAPI.assignDriver(inp.dataset.id, inp.value || '—');
+      showToast(`Driver updated for ${inp.dataset.id}`);
+    });
+  });
+}
+
+function populateRecoSelect(vehicles){
+  const sel = document.getElementById('recoVehicleSelect');
+  sel.innerHTML = vehicles.map(v=>`<option value="${v.id}">${v.id} — ${Math.round(v.battery)}% battery</option>`).join('');
+}
+
+async function refresh(){
+  allVehicles = await FleetAPI.list();
+  renderTable(allVehicles);
+  populateRecoSelect(allVehicles);
+}
+
+document.getElementById('searchInput').addEventListener('input', (e)=>{
+  const q = e.target.value.toLowerCase();
+  renderTable(allVehicles.filter(v =>
+    v.id.toLowerCase().includes(q) || v.model.toLowerCase().includes(q) || v.driver.toLowerCase().includes(q)
+  ));
+});
+
+/* --- add vehicle modal --- */
+const overlay = document.getElementById('vehicleOverlay');
+document.getElementById('addVehicleBtn').addEventListener('click', ()=> overlay.classList.add('open'));
+document.getElementById('cancelVehicleBtn').addEventListener('click', ()=> overlay.classList.remove('open'));
+document.getElementById('vehicleForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const id = document.getElementById('f_id').value.trim();
+  const model = document.getElementById('f_model').value.trim();
+  const driver = document.getElementById('f_driver').value.trim() || '—';
+  await FleetAPI.add({ id, model, driver });
+  overlay.classList.remove('open');
+  e.target.reset();
+  showToast(`${id} added to fleet`);
+  await refresh();
+});
+
+/* --- Module 6: charging recommendation --- */
+document.getElementById('recommendBtn').addEventListener('click', async ()=>{
+  const id = document.getElementById('recoVehicleSelect').value;
+  const vehicle = allVehicles.find(v=>v.id===id);
+  const ranked = await ChargingAPI.recommend(vehicle);
+  document.getElementById('recoResults').innerHTML = ranked.map((s,i)=>`
+    <div class="station-item">
+      <div>
+        <div class="name">${i+1}. ${s.name} <span class="mono" style="color:var(--text-faint);font-weight:400;">(${s.id})</span></div>
+        <div class="meta">${s.type} · ₹${s.price}/kWh · ~${s.wait} min wait · ${s.occupied}/${s.slots} slots busy · score ${s.score}</div>
+      </div>
+      <button class="btn btn-primary btn-sm reserveBtn" data-station="${s.id}" data-vehicle="${vehicle.id}">Reserve</button>
+    </div>
+  `).join('');
+
+  document.querySelectorAll('.reserveBtn').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const res = await ChargingAPI.reserve(btn.dataset.station, btn.dataset.vehicle);
+      showToast(`Reserved ${btn.dataset.station} for ${btn.dataset.vehicle} — confirmation ${res.confirmation}`);
+    });
+  });
+});
+
+refresh();
+</script>
+</body>
+</html>

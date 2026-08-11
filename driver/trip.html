@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Active Trip — Driver Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="mobile-frame">
+  <div class="mobile-topbar">
+    <div>
+      <div style="font-size:12px;color:var(--text-faint);">Active trip</div>
+      <h2 id="tripHeader" style="font-size:19px;">—</h2>
+    </div>
+    <span class="badge on-trip" id="tripStatusBadge">active</span>
+  </div>
+
+  <div class="mobile-content">
+    <svg id="tripMap" style="width:100%;aspect-ratio:1/1;background:#0B1420;border-radius:16px;margin-bottom:14px;"></svg>
+
+    <div class="card" style="margin-bottom:14px;">
+      <div class="grid-3" style="gap:10px;">
+        <div>
+          <div style="font-size:11px;color:var(--text-faint);text-transform:uppercase;">Distance</div>
+          <div class="mono" style="font-size:17px;" id="tripDistance">—</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text-faint);text-transform:uppercase;">ETA</div>
+          <div class="mono" style="font-size:17px;" id="tripEta">—</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text-faint);text-transform:uppercase;">Battery</div>
+          <div class="mono" style="font-size:17px;" id="tripBattery">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-head"><h3 style="font-size:14px;">Pre-trip inspection checklist</h3></div>
+      <div id="checklist"></div>
+    </div>
+
+    <button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:10px;" id="endTripBtn">End trip</button>
+    <a href="index.html" class="btn" style="width:100%;justify-content:center;box-sizing:border-box;">Back to home</a>
+  </div>
+
+  <div class="tabbar">
+    <button onclick="location.href='index.html'"><span class="icon">⌂</span>Home</button>
+    <button class="active"><span class="icon">🧭</span>Trip</button>
+    <button><span class="icon">⚡</span>Charging</button>
+    <button><span class="icon">👤</span>Profile</button>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/map.js"></script>
+<script>
+const CHECKLIST_ITEMS = ['Tyres & brakes', 'Lights & indicators', 'Charging port cover', 'Cargo secured', 'First-aid kit present'];
+
+function renderChecklist(){
+  const box = document.getElementById('checklist');
+  box.innerHTML = CHECKLIST_ITEMS.map((item,i)=>`
+    <label style="display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px;border-bottom:1px solid var(--border);">
+      <input type="checkbox" id="chk${i}"> ${item}
+    </label>
+  `).join('');
+}
+
+async function loadTrip(){
+  const trips = await TripAPI.list();
+  const trip = trips.find(t=>t.status==='active') || trips[0];
+  const vehicles = await FleetAPI.list();
+  const vehicle = vehicles.find(v=>v.id===trip.vehicle) || vehicles[0];
+
+  document.getElementById('tripHeader').textContent = `${trip.from} → ${trip.to}`;
+  document.getElementById('tripDistance').textContent = trip.distance + ' km';
+  document.getElementById('tripEta').textContent = trip.eta;
+  document.getElementById('tripBattery').textContent = Math.round(vehicle.battery) + '%';
+  document.getElementById('tripStatusBadge').textContent = trip.status;
+
+  const svg = document.getElementById('tripMap');
+  initMap(svg);
+  drawGeofence(svg, trip.to, 10);
+  plotVehicles(svg, [vehicle], v=>showToast(`${v.id} live position`));
+
+  document.getElementById('endTripBtn').onclick = async ()=>{
+    await TripAPI.end(trip.id);
+    showToast('Trip ended — logged to trip history');
+    setTimeout(()=> location.href = 'index.html', 900);
+  };
+}
+
+renderChecklist();
+loadTrip();
+</script>
+</body>
+</html>
